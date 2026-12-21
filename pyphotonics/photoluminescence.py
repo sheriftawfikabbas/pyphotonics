@@ -107,9 +107,7 @@ class Photoluminescence:
 
         self.max_energy = 5
 
-        self.omega_set = np.linspace(
-            0, self.max_energy, self.max_energy * self.resolution
-        )
+        self.omega_set = np.arange(self.max_energy * self.resolution) / self.resolution
         self.S_omega = [self.get_S_omega(o, 6e-3) for o in self.omega_set]
 
     def vasp_read_modes(self):
@@ -221,17 +219,21 @@ class Photoluminescence:
     """
 
     def PL(self, gamma, SHR, EZPL):
-        Gt = []  # The Fourier-tranformed G function
-        I = []  # The PL intensity function
+        """Return the lineshape and energy-cubed-weighted intensity.
 
+        gamma retains its legacy calibration at 1,000 bins/eV. Its
+        corresponding Lorentzian HWHM is gamma * max_energy / (2*pi*1000)
+        in eV, independent of the numerical resolution.
+        """
+        I = []  # The PL intensity function
         r = 1 / self.resolution
         St = fft.ifft(self.S_omega)
-        St = fft.ifftshift(St)  # The Fourier-transformed partial HR function
-        G = np.exp(2 * np.pi * St - SHR)
 
-        for i in range(len(G)):
-            t = r * (i - len(G) / 2)
-            Gt += [G[i] * np.exp(-gamma * np.abs(t))]
+        # Use the variable conjugate to energy (eV^-1), in native FFT order.
+        # Keeping zero at index 0 avoids alternating signs in the spectrum.
+        tau = 2 * np.pi * fft.fftfreq(len(St), d=r)
+        gamma_eV = gamma * self.max_energy / (2 * np.pi * 1000)
+        Gt = np.exp(2 * np.pi * St - SHR - gamma_eV * np.abs(tau))
 
         A = fft.fft(Gt)
 
